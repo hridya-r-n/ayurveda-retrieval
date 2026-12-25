@@ -1,0 +1,225 @@
+\chapter{SYSTEM ANALYSIS}
+
+\ifanalysisdesign
+\section{Analysis of the Existing System / Problem}
+\else
+\section{Analysis of the Problem / Existing System}
+\fi
+Existing methods used by Ayurvedic practitioners and students to locate formulations include printed book indexes, manual reading of classical editions, and generic keyword search over digitized PDFs or web pages. Each suffers from fundamental limitations:
+\begin{itemize}
+    \item \textbf{Exact-term brittleness:} Printed indexes and substring searches require the exact classical Sanskrit spelling. Minor Romanization differences (e.g., omitting diacritics or writing \textit{sh}/\textit{w} vs.\ \textit{\'{s}}/\textit{v}) cause zero-hit failures.
+    \item \textbf{Unresolved \textit{sandhi} and compounds:} Classical verses routinely fuse multiple ingredients and diseases into single long strings (e.g., \textit{a\'{s}vagandh\={a}m\d{r}t\={a}bh\={\i}ru...}), which token-based search fails to match when queried by an individual term.
+    \item \textbf{No synonym or regional-term bridging:} General search engines cannot link Malayalam terms used in Kerala clinical practice or English disease labels to their classical Sanskrit equivalents.
+    \item \textbf{Lack of relational structure:} Flat text search cannot traverse structured links between \textit{yogas}, diseases, symptoms, ingredients, dosage, and contraindications to support cross-entity discovery.
+\end{itemize}
+
+\section{Proposed System}
+The proposed web application accepts a practitioner query in Roman script---a disease, symptom, ingredient, Malayalam term, English term, or partial \textit{yoga} name---and runs a hybrid retrieval pipeline across a Sanskrit-normalized lexical index and a Neo4j knowledge graph. Ranked results present full formulation details (name, indications, symptoms, ingredients, preparation method, dosage, contraindications), Sanskrit verse text in both Devanagari and Roman script, and a precise classical source reference. A persistent interface disclaimer makes clear that the system is a reference tool only and does not prescribe or provide medical advice.
+
+An optional retrieval-augmented generation (RAG) module for plain-language summaries may be explored post-MVP, strictly gated on evaluation demonstrating no reduction in factual accuracy.
+
+\ifanalysisdesign
+\section{Dataset / Input Data Analysis}
+\subsection{Description and Characteristics of the Dataset}
+The primary data source is the open-access SARIT corpus~\cite{sarit2025corpus} of digitized classical Sanskrit texts encoded in TEI-XML. Three Ayurvedic texts have been acquired locally under \texttt{data/raw/}: \textit{Siddhayoga} (\textit{V\d{r}ndam\={a}dhava}), \textit{Cakradatta}, and \textit{Caraka Sa\.{m}hit\={a}}. Table~\ref{tab:corpus-audit} summarizes exact structural counts obtained from our verified XML audit (\texttt{EXP-001} in \texttt{experiments/log.md}).
+
+\begin{table}[H]
+\centering
+\caption{Verified Structural Audit of Acquired SARIT TEI-XML Corpora (\texttt{EXP-001})}
+\label{tab:corpus-audit}
+\scriptsize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.3cm} r >{\raggedright\arraybackslash}p{1.65cm} r r r r r >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{File} & \textbf{Bytes} & \textbf{Script} & \textbf{\texttt{div}} & \textbf{\texttt{<lg>}} & \textbf{\texttt{<l>}} & \textbf{\texttt{<p>}} & \textbf{\texttt{<note>}} & \textbf{Parsing Traits} \\
+\midrule
+\texttt{siddhayoga.xml} & 1,118,677 & Devanagari & 81\textsuperscript{a} & 3,743 & 7,697 & 37 & 0 & Cleanest verse groups; minimal prose; 665 \texttt{<pb>} \\
+\texttt{cakradatta.xml} & 1,456,360 & Devanagari & 78 & 4,708 & 11,277 & 1 & 0 & Inline leading verse digits (e.g., \textit{1} before text); 646 \texttt{<pb>} \\
+\texttt{carakasamhita.xml} & 3,554,317 & IAST Roman & 136\textsuperscript{b} & 7,918 & 17,095 & 2,474 & 200 & Prose-heavy; nested divs; inline \texttt{Ca.1.1.3ab} prefixes \\
+\bottomrule
+\multicolumn{9}{l}{\textsuperscript{a}80 unique \texttt{n} attribute values (IDs span 1--82; numbers 40 and 76 are absent). \quad \textsuperscript{b}Nested hierarchy: 8 \textit{level1}, 120 \textit{level2}, 8 \textit{level3}.}
+\end{tabularx}
+\end{table}
+
+Based on this objective structural comparison, \textbf{\textit{Siddhayoga}} is selected as the MVP core text because it provides uniform Devanagari verse groups with negligible prose (37 \texttt{<p>} elements) and no inline locus prefixes or leading verse-number concatenation. \textit{Cakradatta} and \textit{Caraka Sa\.{m}hit\={a}} remain planned future corpus extensions.
+
+\subsection{Dataset Size, Structure and Class Distribution}
+\textit{Note on adaptation:} Because this is an information retrieval and knowledge-graph project rather than a supervised classification task, there is no fixed target class distribution. Instead, Table~\ref{tab:sy-stats} reports exact structural and chapter distributions for the parsed MVP file \texttt{data/processed/siddhayoga\_verses.csv} (produced by \texttt{src/prototypes/parse\_siddhayoga.py}, UTF-8-SIG encoding, columns: \texttt{adhikara}, \texttt{verse\_no}, \texttt{text}). Final extracted \textit{yoga}-level counts and per-entity-type counts across the six planned Neo4j node labels (\texttt{Yoga}, \texttt{Disease}, \texttt{Symptom}, \texttt{Ingredient}, \texttt{Dosage}, \texttt{Contraindication}) are \textit{TBD} pending entity extraction.
+
+\begin{table}[H]
+\centering
+\caption{Verified Structural Statistics of \texttt{siddhayoga\_verses.csv} (\texttt{EXP-001})}
+\label{tab:sy-stats}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.5cm} X}
+\toprule
+\textbf{Metric} & \textbf{Verified Value} \\
+\midrule
+Total verse group rows (\texttt{<lg>}) & 3,743 (0 empty \texttt{text} rows) \\
+Unique \textit{adhik\={a}ras} (chapters) & 80 (IDs 1--82; \#40 and \#76 absent; 0 missing \texttt{adhikara}) \\
+Missing \texttt{verse\_no} values & 4 rows (0.11\%: \textit{adhik\={a}ra} 61 $\times$2, 5 $\times$1, 65 $\times$1) \\
+Duplicate \texttt{(adhikara, verse\_no)} pairs & \textbf{65} (highest in \textit{adhik\={a}ra} 75: \texttt{75.1} $\times$7, \texttt{75.2} $\times$7, \texttt{75.3} $\times$5) \\
+Lines per verse group (\texttt{' / '}-delimited) & 1: 262; 2: 3,107 (83.0\%); 3: 279; 4: 92; 5: 2; 6: 1 \\
+Verse groups per \textit{adhik\={a}ra} & min 8 (\#13, \#29), max 274 (\#1), mean 46.79, median 31.0 \\
+Top 5 \textit{adhik\={a}ras} by count & \#1 (274), \#61 (261), \#22 (182), \#51 (140), \#5 (128) \\
+Bottom 5 \textit{adhik\={a}ras} by count & \#19 (9), \#38 (9), \#77 (9), \#13 (8), \#29 (8) \\
+Character length per verse group & min 35, max 301, mean 95.0, median 91.0 \\
+Whitespace tokens per verse group & min 4, max 35, mean 12.9, median 13.0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The discovery of \textbf{65 duplicate \texttt{(adhikara, verse\_no)} keys} and 4 unnumbered rows directly shapes database design: natural chapter--verse numbers cannot serve as a unique primary key without adding a synthetic \texttt{record\_id}.
+
+\section{Data Preprocessing Requirements}
+To prepare raw TEI-XML verses for accurate indexing and knowledge-graph extraction, the pipeline must satisfy the following preprocessing requirements:
+\begin{enumerate}
+    \item \textbf{XML extraction and synthetic key generation:} Parse \texttt{<lg>} and \texttt{<l>} tags using \texttt{lxml}, strip superfluous whitespace and \textit{da\d{n}\d{d}a} punctuation where needed for indexing, convert Devanagari numerals to ASCII integers, and assign a deterministic synthetic \texttt{record\_id}.
+    \item \textbf{Canonical script normalization:} Convert Devanagari source verses to canonical IAST using \texttt{indic\_transliteration.sanscript} (and accept Romanized input directly). Note that future \textit{Caraka Sa\.{m}hit\={a}} ingestion will require stripping inline locus prefixes (\texttt{Ca.x.y.z}) and handling prose \texttt{<p>} blocks; \textit{Cakradatta} will require stripping inline leading digits.
+    \item \textbf{Spelling-insensitive ASCII folding:} Normalize NFC lowercase text, map vocalic liquids (\texttt{\d{r}/\={\d{r}}$\to$ri}, \texttt{\d{l}$\to$li}), strip \textit{anusv\={a}ra}/\textit{visarga} (\texttt{\d{m}/\d{h}}), collapse retroflex/palatal/sibilant/long-vowel/aspirate distinctions, map \texttt{w$\to$v} and \texttt{ai/au$\to$e/o}, drop non-letters, and collapse repeated characters (prototyped as \texttt{fold()} in \texttt{src/prototypes/search\_demo.py}).
+    \item \textbf{\textit{Sandhi} and compound handling with resilience:} Preliminary testing of \texttt{dharmamitra\_sanskrit\_grammar} (\texttt{EXP-002}) revealed 20\% blank and 5\% truncated outputs on 20 full verses and 80\% blank outputs on 5 \textit{da\d{n}\d{d}a}-delimited full verses, versus 60\% non-blank on half-verses and single longest words. Therefore, preprocessing must segment inputs at half-verse/clause granularity and apply a safe fallback (retaining unsplit normalized tokens) whenever neural output is blank or truncated.
+    \item \textbf{Entity extraction and synonym mapping:} Extract disease, symptom, ingredient, dosage, and contraindication mentions (\textit{method TBD}) and normalize variants via a practitioner-curated synonym and Malayalam-term lexicon.
+\end{enumerate}
+
+\section{Data Visualization / Exploratory Analysis}
+All visualizations below are computed directly from the verified \texttt{EXP-001} and \texttt{EXP-002} artifacts in this repository. No synthetic or placeholder charts are included.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\textwidth]{corpus_comparison.png}
+    \caption{Verse groups (\texttt{<lg>}) versus prose paragraphs (\texttt{<p>}) across the three acquired SARIT TEI-XML corpora (\texttt{EXP-001}).}
+    \label{fig:corpus-comp}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{siddhayoga_adhikara_dist.png}
+    \caption{Distribution of parsed verse groups across \textit{Siddhayoga} \textit{adhik\={a}ras} 1--82 ($n = 3{,}743$, 80 present chapters; \#40 and \#76 absent in source XML).}
+    \label{fig:sy-adh}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{siddhayoga_structure_eda.png}
+    \caption{Structural profile of \texttt{siddhayoga\_verses.csv}: (a) lines per verse group (83.0\% are 2-line \textit{\'{s}lokas}) and (b) Devanagari character length distribution.}
+    \label{fig:sy-struct}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{segmentation_completeness.png}
+    \caption{Preliminary \texttt{dharmamitra\_sanskrit\_grammar} (ByT5-Sanskrit) output completeness across five test files (\texttt{EXP-002}). Full \textit{da\d{n}\d{d}a}-delimited verses show 80\% blank outputs vs.\ 40\% on half-verses and single words.}
+    \label{fig:seg-comp}
+\end{figure}
+
+\section{Analysis of System Architecture}
+\subsection{Detailed Study of the Proposed Architecture}
+The system follows a decoupled two-lane architecture separating \textbf{offline corpus indexing / knowledge-graph construction} from \textbf{online query handling and hybrid retrieval}. This separation keeps slow neural preprocessing (such as \textit{sandhi} splitting and entity extraction) off the interactive request path so practitioner queries execute quickly against prebuilt Neo4j and lexical indexes.
+
+Key architectural properties include:
+\begin{itemize}
+    \item \textbf{Modular pipeline boundaries:} Parsing, normalization/transliteration, \textit{sandhi} handling, KG ingestion, hybrid ranking, and evaluation live in independent Python modules under \texttt{src/} with automated unit tests under \texttt{tests/}.
+    \item \textbf{Graceful degradation:} If neural \textit{sandhi} splitting returns empty/truncated output or Neo4j yields no direct entity match, lexical and fuzzy retrieval still return grounded classical verse candidates.
+    \item \textbf{Strict provenance:} Every retrieved record carries its exact source text and \textit{adhik\={a}ra}/verse reference, supporting verifiable scholarly and clinical reference use without generative fabrication.
+\end{itemize}
+
+\subsection{Architecture Diagram / Block Diagram}
+Figure~\ref{fig:arch} illustrates the offline indexing lane (Steps 1--5) and the online query, retrieval, UI, and evaluation lane (Steps A--E).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{architecture_diagram.png}
+    \caption{Proposed system architecture and end-to-end offline/online pipeline for \textit{ayurveda-retrieval}.}
+    \label{fig:arch}
+\end{figure}
+
+\else
+\section{Overview of Dataset / Input Data}
+The primary data source is the open-access SARIT corpus~\cite{sarit2025corpus} of TEI-XML classical Sanskrit texts. Three texts have been acquired under \texttt{data/raw/} and audited (\texttt{EXP-001}):
+
+\begin{table}[H]
+\centering
+\caption{Summary of Acquired SARIT TEI-XML Corpora (\texttt{EXP-001})}
+\label{tab:corpus-overview}
+\scriptsize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.35cm} r >{\raggedright\arraybackslash}p{1.65cm} r r r r >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{File} & \textbf{Bytes} & \textbf{Script} & \textbf{\texttt{div}} & \textbf{\texttt{<lg>}} & \textbf{\texttt{<l>}} & \textbf{\texttt{<p>}} & \textbf{Key Observation} \\
+\midrule
+\texttt{siddhayoga.xml} & 1,118,677 & Devanagari & 81\textsuperscript{a} & 3,743 & 7,697 & 37 & Cleanest structure; MVP core text \\
+\texttt{cakradatta.xml} & 1,456,360 & Devanagari & 78 & 4,708 & 11,277 & 1 & Inline leading digits; planned extension \\
+\texttt{carakasamhita.xml} & 3,554,317 & IAST Roman & 136 & 7,918 & 17,095 & 2,474 & Prose-heavy; nested divs; planned extension \\
+\bottomrule
+\multicolumn{8}{l}{\textsuperscript{a}80 unique \texttt{n} attribute values (IDs 1--82; \#40 and \#76 absent).}
+\end{tabularx}
+\end{table}
+
+\textit{Siddhayoga} has already been parsed into \texttt{data/processed/siddhayoga\_verses.csv} (3,743 verse groups across 80 \textit{adhik\={a}ras}, columns: \texttt{adhikara}, \texttt{verse\_no}, \texttt{text}). Verification identified 4 missing \texttt{verse\_no} entries (0.11\%) and 65 duplicate \texttt{(adhikara, verse\_no)} keys (peaking in \textit{adhik\={a}ra} 75), confirming that a synthetic \texttt{record\_id} will be needed during structuring. Planned target record fields are yoga name, indications/diseases, symptoms, ingredients, preparation method, dosage, contraindications, source text, verse reference, and Devanagari/Roman text.
+
+\section{High-Level Analysis of Architecture}
+The proposed system adopts a five-component hybrid retrieval architecture separating offline corpus processing from online query answering:
+\begin{enumerate}
+    \item \textbf{Corpus \& Data Extraction:} Parses SARIT TEI-XML texts via \texttt{lxml} into structured CSV records.
+    \item \textbf{Sanskrit NLP Module:} Normalizes Devanagari to canonical IAST and ASCII folded forms, evaluates \textit{sandhi}/compound handling (ByT5-Sanskrit via \texttt{dharmamitra\_sanskrit\_grammar}), extracts entities, and maps synonyms/Malayalam terms.
+    \item \textbf{Knowledge Graph (Neo4j):} Stores \texttt{Yoga}, \texttt{Disease}, \texttt{Symptom}, \texttt{Ingredient}, \texttt{Dosage}, and \texttt{Contraindication} nodes and validated relationships.
+    \item \textbf{Hybrid Retrieval Engine:} Combines lexical search (BM25 or database full-text---\textit{TBD}), fuzzy string matching (\texttt{rapidfuzz}), and Neo4j graph traversal with weighted ranking.
+    \item \textbf{Web Interface (Django):} English UI returning ranked results in Devanagari and Roman script with source references and a reference-only disclaimer.
+\end{enumerate}
+\fi
+
+\section{Proposed Project Pipeline / Workflow}
+The development and data-processing workflow progresses through six sequential stages under two-week Scrum sprints:
+\begin{enumerate}
+    \item \textbf{Acquisition \& Structural Audit:} Obtain SARIT TEI-XML texts, audit structure (\texttt{EXP-001} completed), and select \textit{Siddhayoga} as the MVP core text.
+    \item \textbf{Parsing \& Synthetic Indexing:} Extract verse groups with unique \texttt{record\_id} keys and segment formulation records.
+    \item \textbf{Sanskrit Normalization, \textit{Sandhi} Handling \& Lexicon:} Apply Devanagari$\to$IAST conversion, ASCII folding, chunked ByT5-Sanskrit splitting with fallback (motivated by \texttt{EXP-002}), entity extraction, and practitioner-informed synonym/Malayalam mapping.
+    \item \textbf{Knowledge Graph Population \& Validation:} Load nodes and edges into Neo4j and validate a sampled subgraph with an Ayurvedic practitioner.
+    \item \textbf{Hybrid Search \& Web UI Integration:} Fuse lexical, fuzzy, and graph retrieval scores behind a Django search interface displaying Devanagari + Roman results and source citations.
+    \item \textbf{Evaluation, Ablation \& Feedback:} Evaluate on practitioner-sourced queries in \texttt{data/eval/} using \texttt{Recall@K}, \texttt{MRR}, and \texttt{Hits@K} against a keyword baseline, run ablations (fuzzy, compound handling, graph), collect usability feedback, and log verified results to \texttt{experiments/log.md}.
+\end{enumerate}
+
+\section{Feasibility Analysis}
+\begin{itemize}
+    \item \textbf{Technical Feasibility:} Core dependencies (\texttt{lxml}, \texttt{indic\_transliteration}, \texttt{rapidfuzz}, \texttt{pandas}, \texttt{matplotlib}, Python, Django, Neo4j) are mature open-source tools. Prototypes for XML parsing and spelling-insensitive search already run locally (\texttt{EXP-001}, \texttt{EXP-003}). The primary technical risk---blank/truncated outputs from full-verse ByT5-Sanskrit segmentation (\texttt{EXP-002})---is manageable via half-verse chunking and lexical fallback.
+    \item \textbf{Operational Feasibility:} The interface uses English navigation with Roman-script queries matching how Ayurvedic doctors actually type, displays both Devanagari and Roman text for verification, and enforces a clear reference-only disclaimer.
+    \item \textbf{Economic Feasibility:} All corpora (open-access SARIT TEI-XML), libraries, database tools (Neo4j Community Edition / local or free-tier option---\textit{TBD}), and documentation tools (Git, VS Code, LaTeX) are free and open-source. Avoiding LLM fine-tuning eliminates paid GPU cloud costs.
+    \item \textbf{Schedule Feasibility:} Scoping the MVP core strictly to \textit{Siddhayoga} (3,743 verse groups) rather than simultaneously ingesting all three texts (16,369 total \texttt{<lg>} plus 2,474 prose paragraphs) keeps ingestion, KG validation, and evaluation realistic within S4 MCA two-week sprint cycles.
+\end{itemize}
+
+\ifanalysisdesign
+\section{System Environment and Requirements}
+\else
+\section{Preliminary System Requirements}
+\fi
+\subsection{Software Requirements}
+\begin{table}[H]
+\centering
+\caption{Software Environment and Planned Dependencies}
+\label{tab:sw-req}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{3.8cm} X}
+\toprule
+\textbf{Category} & \textbf{Tool / Library} & \textbf{Purpose / Status} \\
+\midrule
+Operating System & Windows (local dev) & Current development environment \\
+Language & Python 3.13 & Verified locally; core pipeline \& web app \\
+Web Framework & Django (\textit{version TBD}) & English web UI for search \& results \\
+XML Parsing & \texttt{lxml} & SARIT TEI-XML parsing (used in prototype) \\
+Transliteration & \texttt{indic\_transliteration} & Devanagari $\leftrightarrow$ IAST conversion (prototype) \\
+Fuzzy Matching & \texttt{rapidfuzz} & Spelling-tolerant fallback (\texttt{partial\_ratio}) \\
+Sanskrit NLP Model & \texttt{dharmamitra\_sanskrit\_grammar} & ByT5-Sanskrit \textit{sandhi}/lemma testing (eval) \\
+Lexical Retrieval & BM25 or DB full-text (\textit{TBD}) & Keyword search component \\
+Graph Database & Neo4j (\textit{version/mode TBD}) & Storage \& traversal of 6 entity types \\
+Data / Plotting & \texttt{pandas}, \texttt{numpy}, \texttt{matplotlib} & Verified locally for EDA \& report figures \\
+Testing & \texttt{pytest} or \texttt{unittest} (\textit{TBD}) & Automated unit \& smoke tests \\
+Tools & Git, VS Code, LaTeX & Version control, development, reporting \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Hardware Requirements}
+Exact minimum and recommended hardware benchmarks have not yet been profiled; current figures are provisional (\textit{TBD} pending full ByT5-Sanskrit/Neo4j runtime profiling):
+\begin{itemize}
+    \item \textbf{Development machine:} Standard modern multi-core laptop/desktop CPU capable of running Python 3.13, Django, and a local or hosted Neo4j instance (exact RAM/storage sizing \textit{TBD}).
+    \item \textbf{Neural preprocessing:} CPU inference is viable for offline batch processing of small samples, though GPU acceleration may shorten batch \textit{sandhi}-splitting runs if ByT5-Sanskrit is used across all 3,743 verse groups (\textit{GPU availability/runtime TBD}).
+    \item \textbf{Network:} Required initially for downloading open-source packages, pretrained model weights, and optional cloud Neo4j access; core retrieval operates locally once indexed.
+\end{itemize}

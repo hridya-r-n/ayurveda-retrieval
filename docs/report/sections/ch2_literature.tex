@@ -1,0 +1,51 @@
+\chapter{SUPPORTING LITERATURE}
+
+\section{Literature Review}
+Five peer-reviewed IEEE publications inform the architectural, domain, and linguistic design of this project. They span knowledge-graph-based medical question answering, neural query matching over Neo4j, traditional-medicine formula retrieval, medical LLM--KG integration surveys, and Sanskrit linguistic NLP pipelines.
+
+\begin{enumerate}
+    \item \textbf{Jiang, Chi, and Zhan (2021)~\cite{jiang2021medical}:} Built a Neo4j medical knowledge graph containing roughly 44,000 entities of 7 types and 300,000 relations from crawled medical websites. User queries are translated into Cypher using Aho--Corasick multi-pattern matching, Jaccard/cosine/TF-IDF similarity, a Naive Bayes intent classifier, and improved K-means entity disambiguation. Combining the knowledge graph with question--answer pair matching outperformed either approach alone. Crucially, the authors adopt a \textit{retrieval-based} rather than generative paradigm, which suits medicine where hallucinated answers are costly. However, the method depends heavily on fixed templates and rules, cannot perform multi-round reasoning, and is bounded by source data quality.
+
+    \item \textbf{Chong et al.\ (2024)~\cite{chong2024transkgqa}:} Proposed \textit{TransKGQA} over a Neo4j graph (852 nodes, 1,095 relationships) paired with 10,004 augmented questions mapped to Cypher queries. Fine-tuned Sentence Transformers match incoming questions to the nearest stored question using cosine similarity with a 60\% threshold, achieving an F1 score of 0.78 with \texttt{all-MiniLM-L12-v2}. The method handles paraphrased questions well and automates Cypher execution, but requires a large prebuilt question--query training corpus (unavailable for classical Ayurveda), occasionally misreads context, fails on out-of-corpus queries, and incurs growing inference cost with corpus size.
+
+    \item \textbf{Zhang et al.\ (2026)~\cite{zhang2026zhifangdantai}:} Introduced \textit{ZhiFangDanTai}, applying GraphRAG and Leiden community summaries over approximately 80,000 Traditional Chinese Medicine (TCM) formula records, feeding supervised fine-tuning (SFT) and Direct Preference Optimization (DPO). It outperformed plain LLM, standard RAG, and fine-tuning baselines with fewer hallucinations and strong explainability. Although it is the closest \textit{domain} match (traditional medicine formula retrieval with graph structure), it requires heavy GPU compute, relies on LLM-extracted annotations, targets Chinese rather than Sanskrit/Ayurveda, and retains generative hallucination risk.
+
+    \item \textbf{Murali et al.\ (2026)~\cite{murali2026integrating}:} Conducted a PRISMA-based systematic review of 32 studies (2022--2025) on integrating LLMs and knowledge graphs for medical AI, proposing a taxonomy of KG-enhanced LLMs, LLM-augmented KGs, and synergistic LLM--KG systems. The review highlights improved factual accuracy, explainability, and decision support when structured graphs anchor retrieval, while cautioning against KG construction cost and staleness. Importantly, it notes that systems grounded in UMLS cover non-Western medical concepts poorly---directly motivating a dedicated Ayurveda-specific knowledge graph.
+
+    \item \textbf{Biraja Isac and Das (2025)~\cite{isac2025slip}:} Developed \textit{SLIP}, incorporating Sanskrit morphological, phonological, and structural features (prefixes, tense/case endings, and compound detection) into Transformer, mBART, and RAG translation models evaluated on 701 Sanskrit--English verse pairs (mainly the \textit{Bhagavad G\={i}t\={a}}). BERT F1 improved from 57.63\% to 63.51\%, and RAG gains reached 41.8\% in BLEU-4, demonstrating that Sanskrit-specific linguistic features outperform generic multilingual pipelines. However, the study used a small single-text dataset, heuristic compound detection, and foundational-level \textit{sandhi} handling.
+\end{enumerate}
+
+\section{Literature Review Summary}
+Table~\ref{tab:lit-summary} consolidates the methodology, reported outcomes, strengths, and limitations of the five reviewed papers.
+
+\begin{table}[H]
+\centering
+\caption{Summary of Reviewed Literature}
+\label{tab:lit-summary}
+\scriptsize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Work} & \textbf{Venue / Year} & \textbf{Core Method} & \textbf{Key Result / Strength} & \textbf{Key Limitation} \\
+\midrule
+Jiang et al.\ \cite{jiang2021medical} & IEEE Access, 2021 & Neo4j KG + Aho--Corasick, TF-IDF/cosine, Naive Bayes $\rightarrow$ Cypher & KG + QA matching beat either alone; safe retrieval-based design & Rule/template bound; no complex reasoning; source quality limit \\
+\addlinespace
+Chong et al.\ \cite{chong2024transkgqa} & IEEE Access, 2024 & Neo4j + Sentence Transformers (\texttt{all-MiniLM-L12-v2}) on 10,004 QA pairs & F1 = 0.78; handles paraphrased questions automatically & Needs prebuilt question--query corpus; out-of-corpus failures \\
+\addlinespace
+Zhang et al.\ \cite{zhang2026zhifangdantai} & IEEE JBHI, 2026 & GraphRAG + Leiden summaries + SFT/DPO over $\sim$80k TCM formulas & Beat LLM/RAG/FT baselines; closest formula-retrieval domain match & Heavy GPU compute; LLM annotation; TCM only; hallucination risk \\
+\addlinespace
+Murali et al.\ \cite{murali2026integrating} & IEEE JBHI, 2026 & PRISMA review of 32 LLM+KG medical AI studies (2022--2025) & Taxonomy \& evaluation guidance; confirms UMLS gaps for non-Western medicine & Survey only (no build); flags KG construction cost \& staleness \\
+\addlinespace
+Biraja Isac \& Das \cite{isac2025slip} & IEEE Access, 2025 & Sanskrit morphology, prefixes, compound heuristics + NMT/RAG (701 verses) & BERT F1 57.63\%$\to$63.51\%; +41.8\% BLEU-4 in RAG; validates Sanskrit NLP & Small single-text dataset; heuristic compounds; basic \textit{sandhi} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Findings and Research Gap}
+Synthesizing the reviewed literature reveals four actionable findings and a clear research gap:
+\begin{itemize}
+    \item \textbf{Retrieval-first safety:} In medical reference tools, deterministic retrieval anchored in classical sources and structured graphs avoids generative hallucination~\cite{jiang2021medical,zhang2026zhifangdantai}.
+    \item \textbf{Domain-specific knowledge graph necessity:} Western biomedical ontologies such as UMLS poorly represent traditional medical concepts, motivating a dedicated Ayurvedic Neo4j graph validated by practitioners~\cite{murali2026integrating}.
+    \item \textbf{Low-resource feasibility:} Approaches requiring large paired question--Cypher corpora~\cite{chong2024transkgqa} or heavy GPU fine-tuning~\cite{zhang2026zhifangdantai} are impractical for a single-semester academic build without pre-existing Ayurvedic QA datasets.
+    \item \textbf{Sanskrit-specific NLP pays off:} Linguistic preprocessing outperforms generic multilingual tools~\cite{isac2025slip}, and moving beyond heuristic rules toward learned analyzers (such as ByT5-Sanskrit) with careful fallback handling addresses classical compound and \textit{sandhi} complexity.
+\end{itemize}
+\textbf{Identified Research Gap:} Structured formula-retrieval systems exist for Traditional Chinese Medicine but not for Ayurveda, while prior Sanskrit NLP work focuses primarily on translation rather than practitioner retrieval. No existing system combines (i) unstandardized Romanized and regional-synonym query input (including Malayalam terms), (ii) Sanskrit-aware preprocessing with fallback resilience, and (iii) an expert-validated, graph-backed hybrid formulation retrieval engine returning verbatim classical source verses in both Devanagari and Roman script.

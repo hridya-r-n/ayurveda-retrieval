@@ -1,0 +1,108 @@
+\chapter{SYSTEM DESIGN}
+
+\section{Overall System Design}
+The system is designed around clean modular separation between offline data engineering, NLP normalization, graph/index persistence, hybrid query execution, and web presentation. Following the repository conventions, core Python modules reside under \texttt{src/} (with early working prototypes preserved under \texttt{src/prototypes/}), automated tests under \texttt{tests/}, curated evaluation sets under \texttt{data/eval/}, and reproducible experiment logs in \texttt{experiments/log.md}. Because the online search layer queries pre-indexed lexical and Neo4j stores rather than invoking generative LLMs, every result is deterministic, explainable, and traceable to an exact source verse.
+
+\section{Detailed Design of Modules / Components}
+Table~\ref{tab:modules} defines the planned module responsibilities, inputs, outputs, and current implementation status. Exact final Python filenames under \texttt{src/} remain \textit{TBD}.
+
+\begin{table}[H]
+\centering
+\caption{Planned System Modules and Interface Contracts}
+\label{tab:modules}
+\scriptsize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{1.6cm}}
+\toprule
+\textbf{Module} & \textbf{Inputs} & \textbf{Outputs} & \textbf{Core Responsibilities} & \textbf{Status} \\
+\midrule
+Corpus Parser & SARIT TEI-XML (\texttt{data/raw/}) & Verse CSV w/ \texttt{record\_id} & Parse \texttt{div}/\texttt{lg}/\texttt{l}, convert numerals, resolve duplicate keys & Prototype exists \\
+Normalizer \& Transliterator & Devanagari / IAST / loose Roman & IAST + ASCII \texttt{fold()} skeleton & Canonical script conversion, NFC lowercase, diacritic/aspirate folding & Prototype exists \\
+\textit{Sandhi} / Compound Splitter & Half-verse / clause IAST strings & Segmented tokens + fallback flag & Chunked ByT5-Sanskrit analysis; fall back to unsplit tokens if blank & Preliminary tested \\
+Entity \& Synonym Mapper & Normalized tokens + curated lexicon & Typed entity mentions + aliases & Identify disease/symptom/ingredient terms; expand Sanskrit \& Malayalam synonyms & Planned (\textit{TBD}) \\
+KG Builder (Neo4j) & Structured yoga records + entities & Populated Neo4j graph & Idempotent node/edge loading; sampling export for practitioner audit & Planned (\textit{TBD}) \\
+Hybrid Retriever & Folded query + expanded synonyms & Top-$K$ ranked yoga records & Lexical search + fuzzy fallback + Cypher traversal + weighted score fusion & Prototype lexical/fuzzy \\
+Django Web App & HTTP query string & HTML/JSON result cards & English UI, Devanagari + Roman rendering, source refs, disclaimer & Planned (\textit{TBD}) \\
+Evaluation Runner & \texttt{data/eval/} queries \& labels & Exact IR metrics & Compute \texttt{Recall@K}, \texttt{MRR}, \texttt{Hits@K}, baseline \& ablations $\to$ \texttt{log.md} & Planned (\textit{TBD}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Model Design and Planning}
+\subsection{Selection of Model / Algorithm}
+Each pipeline component selects lightweight, transparent, domain-appropriate techniques over compute-heavy generative models:
+\begin{itemize}
+    \item \textbf{Transliteration \& folding:} Rule-based Devanagari$\to$IAST via \texttt{indic\_transliteration.sanscript} paired with deterministic ASCII folding (\texttt{fold()}), ensuring repeatable handling of variable Roman spellings with zero training cost.
+    \item \textbf{\textit{Sandhi} and compound handling:} \texttt{ByT5-Sanskrit} (via \texttt{dharmamitra\_sanskrit\_grammar}, \texttt{mode="unsandhied"}) is evaluated as a pretrained Sanskrit-specific neural analyzer. Because \texttt{EXP-002} showed blank/truncated outputs on raw full verses (20\%--80\% blank depending on punctuation/length), design requires chunked half-verse inputs and a deterministic fallback retaining unsplit normalized tokens. Exact model checkpoint selection and rule-based alternatives remain \textit{TBD}.
+    \item \textbf{Lexical retrieval:} Prototype scores exact/substring token matches (\texttt{120} for joined multi-token matches, \texttt{100 + 5$\times$exact\_token\_hits} for all-token matches). Production design evaluates \textbf{BM25} versus database full-text search (\textit{final choice TBD}).
+    \item \textbf{Fuzzy matching:} \texttt{rapidfuzz.fuzz.partial\_ratio} with prototype threshold $\ge 85$ for folded queries of length $\ge 5$ (\textit{final threshold TBD via tuning}).
+    \item \textbf{Graph retrieval:} Neo4j Cypher traversal over links from matched entity nodes to \texttt{Yoga} nodes (\textit{hop depth and query templates TBD}).
+    \item \textbf{Score fusion:} Weighted linear combination across lexical, fuzzy, and graph component scores (exact normalization formula and weights \textit{TBD}):
+    \[
+        S(q, y) = w_{\text{lex}} \cdot \tilde{s}_{\text{lex}}(q, y) + w_{\text{fuz}} \cdot \tilde{s}_{\text{fuz}}(q, y) + w_{\text{kg}} \cdot \tilde{s}_{\text{kg}}(q, y)
+    \]
+\end{itemize}
+
+\subsection{Dataset Division Plan (Training / Validation / Test)}
+Unlike supervised deep-learning classifiers, the proposed hybrid retrieval engine does \textbf{not} train a retriever model from scratch and therefore does \textbf{not} use a conventional train/validation/test split of the 3,743 classical verse groups. All indexed \textit{Siddhayoga} records remain searchable in the retrieval corpus so practitioners can retrieve every relevant formulation.
+
+Evaluation instead partitions the \textbf{practitioner-sourced query set} under \texttt{data/eval/} (\textit{exact size and split ratio TBD}):
+\begin{itemize}
+    \item \textbf{Development / tuning subset (\textit{TBD}):} Used to tune fuzzy similarity thresholds (\texttt{partial\_ratio}), chunking rules, and hybrid fusion weights $(w_{\text{lex}}, w_{\text{fuz}}, w_{\text{kg}})$.
+    \item \textbf{Held-out test subset (\textit{TBD}):} Used exclusively for final unbiased reporting of \texttt{Recall@K}, \texttt{MRR}, and \texttt{Hits@K} against the plain keyword-search baseline and ablation configurations.
+    \item \textbf{Knowledge-graph validation sample (\textit{TBD}):} Random stratified sample of extracted nodes and edges reviewed manually by an Ayurvedic practitioner.
+\end{itemize}
+
+\section{Design of Input and Output}
+\subsection*{Input Contract}
+The system accepts a single-line Roman-script query entered through the English web UI covering:
+\begin{itemize}
+    \item Romanized Sanskrit terms with variable spelling or diacritics (e.g., \textit{ashwagandha}, \textit{a\'{s}vagandh\={a}}, \textit{vatha vyadhi}).
+    \item Disease/indication names, symptom keywords, and ingredient names.
+    \item Malayalam terms used in Kerala practice (Roman-script input specified; Malayalam-script input \textit{TBD}).
+    \item English terms (exact mapping layer \textit{TBD}).
+    \item Partial \textit{yoga} names (half-remembered formulation names). \textit{Note:} Partial \textit{verse} queries are not specified in the proposal baseline and remain \textit{TBD}.
+\end{itemize}
+
+\subsection*{Output Contract}
+The retriever returns a ranked list of formulation records (default $K$, pagination, and empty-result messages \textit{TBD}), where each card presents:
+\begin{itemize}
+    \item \textbf{Yoga name} (Devanagari and Roman script; exact Romanization scheme \textit{TBD}).
+    \item \textbf{Indications / Diseases}, \textbf{Symptoms}, \textbf{Ingredients}, \textbf{Preparation method}, \textbf{Dosage}, and \textbf{Contraindications} (missing classical field display rules \textit{TBD}).
+    \item \textbf{Original Sanskrit verse text} (Devanagari and Roman script) and \textbf{source reference} (text name, \textit{adhik\={a}ra}, and verse number / \texttt{record\_id}).
+    \item \textbf{Reference-only disclaimer} stating the tool provides classical references only and no medical advice.
+\end{itemize}
+
+\section{Database / Data Storage Design}
+Storage combines flat versioned corpus files, a lexical search index, and a Neo4j property graph:
+\begin{itemize}
+    \item \textbf{File-based corpus layer (local, gitignored):} Raw SARIT TEI-XML under \texttt{data/raw/}, parsed CSVs under \texttt{data/processed/}, planned synonym lexicons under \texttt{data/lexicon/} (\textit{TBD}), and protected evaluation queries under \texttt{data/eval/}.
+    \item \textbf{Structured yoga table:} Extends the prototype columns (\texttt{adhikara}, \texttt{verse\_no}, \texttt{text}) with a mandatory synthetic primary key \texttt{record\_id} (resolving the 65 duplicate \texttt{(adhikara, verse\_no)} pairs and 4 unnumbered rows observed in \texttt{EXP-001}), plus extracted fields (\texttt{yoga\_name}, \texttt{indications}, \texttt{symptoms}, \texttt{ingredients}, \texttt{preparation}, \texttt{dosage}, \texttt{contraindications}, \texttt{source\_text}, \texttt{text\_iast}, \texttt{text\_folded}).
+    \item \textbf{Neo4j Knowledge Graph schema:} Figure~\ref{fig:kg-schema} shows the six entity labels specified in the proposal (\texttt{Yoga}, \texttt{Disease}, \texttt{Symptom}, \texttt{Ingredient}, \texttt{Dosage}, \texttt{Contraindication}). Exact relationship labels, directions, uniqueness constraints, and property types are provisional (\textit{TBD} in \texttt{docs/spec.md}).
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{kg_schema_diagram.png}
+    \caption{Conceptual Neo4j knowledge graph schema showing the six specified entity labels and provisional relationships.}
+    \label{fig:kg-schema}
+\end{figure}
+
+\section{User Interface Design / Screen Layouts}
+The Django web application provides a clean, low-clutter English interface aimed at clinical reference speed. Planned screens (high-fidelity wireframes/CSS stack \textit{TBD}):
+\begin{enumerate}
+    \item \textbf{Search Home Screen:} Compact header with system title, persistent subtle disclaimer banner (\textit{``Reference tool only -- does not provide medical advice or prescriptions''}), prominent single-line Roman-script query box, example query chips (e.g., \textit{ashwagandha}, \textit{kasa}, \textit{mukhapaka}), and Search button.
+    \item \textbf{Ranked Results Screen:} Displays normalized/folded query interpretation (and matched synonyms when expanded), result count, and vertically stacked \textit{yoga} cards showing title (Devanagari + Roman), classical source citation badge (\textit{Siddhayoga, Adhik\={a}ra X.Y}), key indication/ingredient summary tags, and a toggle to expand full preparation, dosage, contraindications, and full Sanskrit verse text in both Devanagari and Roman script.
+    \item \textbf{Formulation Detail View:} Focused single-record view displaying complete metadata, linked knowledge-graph entities (diseases, symptoms, ingredients, dosage, contraindications), verbatim Devanagari + IAST verse, and exact source reference.
+\end{enumerate}
+
+\section{Proposed Testing Strategy}
+Verification combines automated software testing, quantitative IR benchmarking, ablation studies, and domain-expert validation:
+\begin{itemize}
+    \item \textbf{Unit and smoke tests (\texttt{tests/}, runner \textit{TBD}):} Verify TEI-XML parsing integrity (zero empty texts, unique \texttt{record\_id} assignment), Devanagari$\to$IAST and \texttt{fold()} normalization edge cases (diacritics, aspirates, repeated chars), \textit{sandhi}-splitter fallback when neural output is empty/truncated, fuzzy threshold boundaries, Neo4j loader idempotency, and output card rendering of required fields and disclaimer.
+    \item \textbf{Baseline comparison (\texttt{data/eval/}):} Compare hybrid retrieval against a plain keyword-search baseline over the same corpus (without normalization, Sanskrit processing, or graph traversal) using \texttt{Recall@K}, \texttt{MRR}, and \texttt{Hits@K} (\textit{exact $K$ values TBD}).
+    \item \textbf{Component ablation studies:} Remove (i) fuzzy matching, (ii) \textit{sandhi}/compound handling, and (iii) graph-based retrieval independently (and optionally synonym/Malayalam mapping) to measure each component's marginal contribution.
+    \item \textbf{Practitioner validation \& usability feedback:} Have an Ayurvedic practitioner validate a sampled set of Neo4j nodes/relationships for factual fidelity to the classical source and provide structured usability feedback on the web interface.
+    \item \textbf{Experiment logging:} Record every configuration, dataset version, and exact metric in \texttt{experiments/log.md}.
+\end{itemize}
+
+\noindent\textit{Note: Sections 4.8 (Implementation Code), 4.9 (Model Training and Execution), and 4.10 (Testing Results and Validation), along with Chapters 5--10, are deferred to subsequent project milestones per the S4 MCA report schedule.}

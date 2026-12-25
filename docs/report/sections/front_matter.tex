@@ -1,0 +1,23 @@
+\chapter*{ACKNOWLEDGEMENT}
+\addcontentsline{toc}{chapter}{ACKNOWLEDGEMENT}
+
+I express my sincere gratitude to my project guide, \textbf{Prof.\ Bista K V}, Mar Athanasius College of Engineering, for continuous guidance, constructive feedback, and direction throughout the formulation and analysis stages of this project.
+
+I also thank the Head of the Department and faculty members of the Department of Computer Applications for providing the academic environment and resources required to undertake this work.
+
+I gratefully acknowledge the maintainers of the open-access SARIT corpus for making classical Sanskrit TEI-XML texts publicly available for computational research. I also thank the Ayurvedic practitioner consulted for domain input and planned validation of the knowledge graph and evaluation queries.
+
+Finally, I thank my peers and family for their encouragement and support.
+
+\clearpage
+
+\chapter*{ABSTRACT}
+\addcontentsline{toc}{chapter}{ABSTRACT}
+
+Classical Ayurvedic formulations (\textit{yogas}) are documented across Sanskrit compendia such as the \textit{Caraka Sa\.{m}hit\={a}}, \textit{Siddhayoga}, and \textit{Cakradatta}, linking each formulation to diseases, symptoms, ingredients, preparation methods, dosage, and contraindications. Locating relevant formulations remains a manual process because printed indexes require exact Sanskrit headwords and general search engines cannot handle Sanskrit morphology, \textit{sandhi}, long compounds, unstandardized Romanized spellings (e.g., \textit{ashwagandha} vs.\ \textit{a\'{s}vagandh\={a}}), or synonyms including regional Malayalam terms used in Kerala practice.
+
+This project proposes \textit{ayurveda-retrieval}, a web-based, Sanskrit-aware, knowledge-graph-backed hybrid retrieval system designed as a reference tool for Ayurvedic practitioners. It combines (i) TEI-XML corpus extraction from the SARIT repository, (ii) Devanagari-to-IAST normalization, spelling-insensitive ASCII folding, \textit{sandhi}/compound handling (evaluating ByT5-Sanskrit via \texttt{dharmamitra\_sanskrit\_grammar}), and synonym mapping, (iii) a practitioner-validated Neo4j knowledge graph over six entity classes (\texttt{Yoga}, \texttt{Disease}, \texttt{Symptom}, \texttt{Ingredient}, \texttt{Dosage}, \texttt{Contraindication}), and (iv) a hybrid retrieval pipeline fusing lexical, fuzzy (\texttt{rapidfuzz}), and graph-based search in a Python/Django web application displaying results in both Devanagari and Roman script with source references.
+
+Preliminary corpus verification covers all three SARIT texts and selects \textit{Siddhayoga} (80 \textit{adhik\={a}ras}, 3,743 verse groups, Devanagari, minimal prose) as the cleanest MVP core dataset, while identifying 65 duplicate \texttt{(adhikara, verse\_no)} keys and 4 unnumbered verse groups requiring a synthetic identifier. Early completeness tests on \texttt{dharmamitra\_sanskrit\_grammar} show 20\% blank and 5\% truncated outputs on 20 full verses and improved completeness (60\% vs.\ 20\%) when segmenting half-verses or single words instead of full \textit{da\d{n}\d{d}a}-delimited verses, motivating chunked processing with fallback handling. Formal retrieval evaluation (\texttt{Recall@K}, \texttt{MRR}, \texttt{Hits@K}) against a plain keyword baseline awaits curation of the practitioner-sourced query set. The system is strictly a classical-text reference tool and does not provide medical advice or prescriptions.
+
+\clearpage

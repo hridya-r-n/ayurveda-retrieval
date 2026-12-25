@@ -1,0 +1,59 @@
+\chapter{INTRODUCTION}
+
+\section{Background of the Project}
+Ayurveda preserves thousands of classical formulations (\textit{yogas}) inside foundational Sanskrit treatises including the \textit{Caraka Sa\.{m}hit\={a}}, \textit{Siddhayoga} (\textit{V\d{r}ndam\={a}dhava}), and \textit{Cakradatta}. Each formulation connects multiple clinically relevant attributes: target diseases and indications, associated symptoms, constituent ingredients, preparation procedures, dosage guidelines, and contraindications. Open-access scholarly digitization initiatives such as the SARIT corpus have made several of these texts available as machine-readable TEI-XML files, creating an opportunity to build structured, verifiable information retrieval tools directly grounded in classical sources.
+
+Despite digitization, accessing formulations in everyday reference workflows remains difficult. Classical texts are written in Sanskrit with complex grammar and compound words, whereas contemporary practitioners typically type queries in unstandardized Roman script on English keyboards and frequently refer to drugs or conditions using regional synonyms, including Malayalam terms used in Kerala practice.
+
+\section{Problem Statement}
+An Ayurvedic practitioner who wants to locate every classical \textit{yoga} linked to a disease, symptom, ingredient, regional term, or half-remembered formulation name must currently consult printed indexes or manually scan digital texts. Printed indexes fail whenever the exact canonical Sanskrit term is unknown, and general-purpose keyword search engines do not understand Sanskrit linguistic phenomena or practitioner query habits. Specifically, three compounding language barriers hinder retrieval:
+\begin{enumerate}
+    \item \textbf{Sanskrit linguistic complexity:} Classical verses exhibit rich inflectional morphology, \textit{sandhi} (phonological merging across word boundaries), and long nominal compounds (\textit{sam\={a}sas}) that hide individual ingredient and disease terms from exact-string matching.
+    \item \textbf{Non-standard Romanized input:} Practitioners type Romanized Sanskrit without uniform diacritics or spelling conventions (for example, \textit{ashwagandha} and \textit{a\'{s}vagandh\={a}}).
+    \item \textbf{Multi-name synonymy:} A single drug or condition may appear under multiple Sanskrit synonyms as well as Malayalam regional terms used in Kerala practice.
+\end{enumerate}
+There is currently no open, Sanskrit-aware, graph-backed formulation retrieval system tailored for Romanized practitioner queries with verifiable links back to classical source verses.
+
+\section{Objectives}
+The project is guided by six concrete objectives defined in the project proposal:
+\begin{enumerate}
+    \item Build a structured dataset of Ayurvedic \textit{yogas} from machine-readable classical Sanskrit texts (SARIT TEI-XML corpus).
+    \item Handle Romanized, variably spelled Sanskrit queries through transliteration normalization and fuzzy matching.
+    \item Apply Sanskrit-specific processing (\textit{sandhi} and compound handling, synonym mapping) so retrieval operates on normalized terms rather than exact surface strings alone.
+    \item Construct an expert-validated Neo4j knowledge graph linking \textit{yogas}, diseases, symptoms, ingredients, dosage, and contraindications.
+    \item Implement a hybrid retrieval pipeline (keyword, fuzzy, and graph-based) and present ranked results in both Devanagari and Roman script with full formulation details and classical source references.
+    \item Evaluate the system against a plain keyword-search baseline using standard information retrieval metrics, ablation studies, and feedback from an Ayurvedic practitioner.
+\end{enumerate}
+
+\section{Scope of the Project}
+\subsection*{In Scope (MVP)}
+\begin{itemize}
+    \item TEI-XML corpus inspection across \textit{Siddhayoga}, \textit{Cakradatta}, and \textit{Caraka Sa\.{m}hit\={a}}, with \textit{Siddhayoga} selected as the cleanest MVP core text and the remaining two planned as subsequent extensions.
+    \item Devanagari-to-IAST normalization, spelling-insensitive ASCII folding, fuzzy string matching, \textit{sandhi}/compound handling (evaluating ByT5-Sanskrit with fallback handling), and practitioner-informed synonym mapping (including Malayalam terms).
+    \item A Neo4j knowledge graph modeling six entity classes (\texttt{Yoga}, \texttt{Disease}, \texttt{Symptom}, \texttt{Ingredient}, \texttt{Dosage}, \texttt{Contraindication}) validated on a sample by an Ayurvedic practitioner.
+    \item A hybrid retrieval engine combining lexical search (BM25 or database full-text---exact backend \textit{TBD}), fuzzy matching, and graph traversal with weighted ranking.
+    \item A Python/Django English web interface accepting Roman-script queries (disease, symptom, ingredient, Malayalam term, English term, or partial \textit{yoga} name) and displaying full formulation records in Devanagari and Roman script with source references.
+    \item Unit tests, IR evaluation (\texttt{Recall@K}, \texttt{MRR}, \texttt{Hits@K}), ablation studies, and qualitative practitioner usability feedback.
+\end{itemize}
+
+\subsection*{Explicitly Out of Scope}
+\begin{itemize}
+    \item \textbf{Clinical advice or prescribing:} The system is strictly a classical-text reference tool and does not offer medical diagnoses, recommendations, or prescriptions.
+    \item \textbf{Generative summaries / RAG:} Optional plain-language retrieval-augmented generation (RAG) summaries are deferred post-MVP and may only be considered if evaluation shows no loss in factual accuracy.
+    \item \textbf{LLM fine-tuning or heavy GPU GraphRAG:} SFT/DPO fine-tuning of large language models is excluded due to compute requirements and hallucination risk.
+    \item \textbf{Multi-round conversational QA, dense Sentence-Transformer retrieval, UMLS mapping, and OCR ingestion:} None of these are part of the proposed MVP architecture.
+\end{itemize}
+
+\ifanalysisdesign
+\section{Overview of the Proposed System / Methodology}
+\else
+\section{Proposed Methodology / Overview of the Proposed System}
+\fi
+The project follows an agile Scrum workflow with two-week sprints, biweekly guide demonstrations, Git version control, and LaTeX documentation. The end-to-end system comprises five stages:
+\begin{enumerate}
+    \item \textbf{Data acquisition and structuring:} Inspect and parse SARIT TEI-XML texts using \texttt{lxml}, select the core text based on structural quality, and extract normalized formulation records with unique identifiers.
+    \item \textbf{Sanskrit NLP preprocessing:} Convert Devanagari text to canonical IAST, apply spelling-insensitive ASCII folding, evaluate ByT5-Sanskrit-based \textit{sandhi}/compound splitting (\texttt{dharmamitra\_sanskrit\_grammar}) with fallback handling, extract entities, and build a practitioner-curated synonym and Malayalam-term lexicon.
+    \item \textbf{Knowledge graph construction:} Model extracted entities and relations in Neo4j and validate a sampled subgraph with an Ayurvedic practitioner.
+    \item \textbf{Hybrid retrieval and Django UI:} Combine lexical search, fuzzy matching (\texttt{rapidfuzz}), and Neo4j graph traversal via weighted ranking, exposed through an English web interface displaying Devanagari and Roman text alongside source references.
+    \item \textbf{Evaluation and verification:} Run unit tests, compare against a plain keyword-search baseline using \texttt{Recall@K}, \texttt{MRR}, and \texttt{Hits@K}, perform component ablation tests, and gather usability feedback from an Ayurvedic doctor. All verified outputs are logged in \texttt{experiments/log.md}.
+\end{enumerate}

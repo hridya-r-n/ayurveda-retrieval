@@ -1,17 +1,49 @@
+# Python & virtual environments
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
 venv/
 .env
-db.sqlite3
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .ipynb_checkpoints/
+
+# Database & local data (keep data/eval/ tracked)
+db.sqlite3
 data/raw/
 data/processed/
+
+# Archives & temporary files
+*.zip
+*.tmp
+~$*
+
+# LaTeX build artifacts
 *.aux
 *.log
 *.out
 *.toc
+*.lof
+*.lot
 *.bbl
 *.blg
+*.fls
+*.fdb_latexmk
+*.bcf
+*.run.xml
 *.synctex.gz
+*.xdv
+*.nav
+*.snm
+*.vrb
+
+# IDE & OS metadata
 .vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
